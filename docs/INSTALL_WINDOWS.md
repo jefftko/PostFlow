@@ -15,8 +15,8 @@
 ```powershell
 # 1. clone
 cd D:\Work
-git clone https://github.com/jefftko/PostFlow.git
-cd PostFlow
+git clone https://github.com/OWNER/REPOSITORY.git postflow
+cd postflow
 
 # 2. Python 3.11 虚拟环境（★ 不要用 3.13，cffi/lxml wheel 不全）
 py -3.11 -m venv venv
@@ -116,8 +116,8 @@ LOCAL_CHROME_HEADLESS = False  # 首次跑先看着，确认每一步正确
 ```powershell
 # 选一个不含中文、不含空格的目录
 cd D:\Work
-git clone https://github.com/jefftko/PostFlow.git
-cd PostFlow
+git clone https://github.com/OWNER/REPOSITORY.git postflow
+cd postflow
 ```
 
 ### 2. 创建虚拟环境
@@ -241,7 +241,7 @@ publish_date = datetime.now(timezone(timedelta(hours=8))) + timedelta(hours=2)
 
 ## 如果还是失败 — 给一个最小可复现的报错
 
-去仓库提 Issue：https://github.com/jefftko/PostFlow/issues/new
+请在当前仓库的 Issue 页面反馈。
 
 提供：
 1. Windows 版本（Win 10/11）

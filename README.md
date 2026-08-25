@@ -1,132 +1,203 @@
-# PostFlow 📤
+# PostFlow
 
-**PostFlow** 是一个多平台内容自动发布工具，帮助内容创作者一键发布视频、文章到多个社交媒体平台。
+PostFlow 是一个基于 Playwright 的多平台视频发布工具，可完成扫码登录、登录态复用、视频上传、标题与话题填写、封面设置以及定时发布。
 
----
+> 本项目通过浏览器自动化操作各平台创作者后台，不使用官方上传 API。平台页面更新后，选择器和发布流程可能需要同步调整；批量发布前请先用测试账号或单条内容验证。
 
-## 🤖 AI agent / 新人 — 第一步读这里（按顺序）
+## 最近更新（2026-08）
 
-如果你是被指派来配置或使用这个项目的 **AI agent**（Claude / GPT / Cursor / Cline 等），**不要直接跑 `pip install -r requirements.txt`**——按下面顺序读 + 跑，能避免装 1 小时还失败：
+| 平台 | 更新内容 |
+| --- | --- |
+| 抖音 | 适配“发布 / 定时发布”两种提交按钮；发布前尝试完成“内容由 AI 生成”自主声明，并保留旧版开关兜底。 |
+| 小红书 | 恢复自定义封面上传并适配新版 `d-design` 弹窗；处理原创声明确认框和 AI 合成内容声明；修复残留遮罩及闭合 Shadow DOM 发布按钮导致的无法提交问题。 |
+| 视频号 | 新增自定义封面 `cover_path`；新增 `require_cover` 严格模式；完善裁剪确认与二次确认；支持通过 `TENCENT_HOST_RESOLVER_RULES` 处理特定网络下的上传域名解析异常。 |
+| 调试能力 | 三个平台可按需保存提交前截图；小红书新增只走完整填写流程、不执行发布的检查模式。 |
 
-| 操作系统 | 第一步读 | 第二步读 |
-|---|---|---|
-| **Windows** | 📘 [`docs/INSTALL_WINDOWS.md`](docs/INSTALL_WINDOWS.md) | 📕 [`docs/PUBLISH_GUIDE.md`](docs/PUBLISH_GUIDE.md) |
-| **macOS / Linux** | 📕 [`docs/PUBLISH_GUIDE.md`](docs/PUBLISH_GUIDE.md) §1 安装 | 📕 同一篇 §3-5 抖音/小红书上传 |
+上述声明功能会按当前流程自动尝试设置。请仅在内容确实满足平台“原创”或“AI 生成”定义时使用，并在首次发布前人工核对最终页面状态。
 
-**关键约束**（避免常见错误）：
-1. ✅ 用 **Python 3.11**（不要用 3.13，cp313 wheel 不全）
-2. ✅ 装依赖用 **`requirements-minimal.txt`**（`requirements.txt` 把 cffi 等 pin 死了，Windows 会撞 MSVC Build Tools 墙）
-3. ✅ 先 `pip install --upgrade pip setuptools wheel` 再装依赖
-4. ✅ `conf.py` 里 `LOCAL_CHROME_PATH` 指本机已装 Chrome（不要用 Playwright bundled chromium，会被风控）
-5. ❌ 不要把 `cookies/` / `account.json` / `token.pickle` 提交到任何仓库
+## 支持平台
 
-如果你跑了 1 小时还没装上 —— **大概率漏了第 1 或第 2 条**，回去重读 INSTALL 文档。
+| 平台 | 上传器 | 使用入口 |
+| --- | --- | --- |
+| 抖音 | `uploader/douyin_uploader` | CLI、`examples/` |
+| 视频号 | `uploader/tencent_uploader` | CLI、`examples/` |
+| 小红书 | `uploader/xiaohongshu_uploader` | `examples/` |
+| 快手 | `uploader/ks_uploader` | CLI、`examples/` |
+| TikTok | `uploader/tk_uploader` | CLI、`examples/` |
+| Bilibili | `uploader/bilibili_uploader` | `examples/` |
+| 百家号 | `uploader/baijiahao_uploader` | `examples/` |
 
----
+`uploader/xhs_uploader` 是旧版小红书实现，当前上传请使用 `uploader/xiaohongshu_uploader`。
 
-## ✨ 功能特性
+## 快速开始
 
-### 已支持平台
+### 1. 准备环境
 
-**视频平台：**
-- [x] 抖音
-- [x] 视频号
-- [x] Bilibili
-- [x] 小红书
-- [x] 快手
-- [x] 百家号
-- [x] TikTok
-
-**计划支持：**
-- [ ] 微信公众号（文章）
-- [ ] 字节头条
-- [ ] YouTube
-
-### 核心功能
-
-- [x] 多平台视频上传
-- [x] 定时发布
-- [x] 标题、描述、标签自动填充
-- [x] Cookie 管理
-- [ ] 公众号图文发布
-- [ ] 统一内容管理后台
-
-## 🚀 快速开始
-
-### 安装
+- Python 3.11（推荐）
+- Google Chrome 或 Microsoft Edge
+- Windows 用户先阅读 [Windows 安装指南](docs/INSTALL_WINDOWS.md)
 
 ```bash
-git clone https://github.com/jefftko/PostFlow.git
-cd PostFlow
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-playwright install chromium
+git clone https://github.com/OWNER/REPOSITORY.git postflow
+cd postflow
+
+python3.11 -m venv venv
+source venv/bin/activate
+# Windows PowerShell: .\venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip setuptools wheel
+pip install -r requirements-minimal.txt
+python -m playwright install chromium
+
+cp conf.example.py conf.py
+# Windows PowerShell: Copy-Item conf.example.py conf.py
 ```
 
-### 获取 Cookie（以抖音为例）
+日常使用优先安装 `requirements-minimal.txt`。如需 Flask 管理后台，再安装完整依赖：
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. 配置浏览器
+
+编辑 `conf.py`：
+
+```python
+from pathlib import Path
+
+BASE_DIR = Path(__file__).parent.resolve()
+LOCAL_CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+LOCAL_CHROME_HEADLESS = False
+```
+
+常见 Chrome 路径：
+
+| 系统 | 路径示例 |
+| --- | --- |
+| macOS | `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` |
+| Linux | `/usr/bin/google-chrome` |
+| Windows | `C:\Program Files\Google\Chrome\Application\chrome.exe` |
+
+`LOCAL_CHROME_PATH` 留空时使用 Playwright 安装的 Chromium。本机 Chrome 通常更适合扫码登录和平台风控环境。
+
+### 3. 登录并保存登录态
+
+以抖音为例：
 
 ```bash
 python examples/get_douyin_cookie.py
-# 扫码登录后自动保存 cookie
 ```
 
-### 上传视频
+浏览器打开后完成扫码登录，登录态会写入 `cookies/douyin_uploader/account.json`。其他平台使用 `examples/get_*_cookie.py` 中对应的脚本。
+
+也可以使用 CLI 登录。目前 CLI 支持 `douyin`、`tencent`、`tiktok` 和 `kuaishou`：
+
+```bash
+python cli_main.py douyin main login
+```
+
+### 4. 准备并上传视频
+
+CLI 会读取与视频同名的 `.txt` 文件：第一行是标题，第二行是以空格分隔的话题。
+
+```text
+videos/demo.mp4
+videos/demo.txt
+```
+
+`videos/demo.txt` 示例：
+
+```text
+这是视频标题
+#话题一 #话题二
+```
+
+立即发布：
+
+```bash
+python cli_main.py douyin main upload videos/demo.mp4
+```
+
+定时发布：
+
+```bash
+python cli_main.py douyin main upload videos/demo.mp4 \
+  --publish_type 1 \
+  --schedule "2026-08-27 20:00"
+```
+
+小红书、Bilibili、百家号等平台请从 `examples/upload_video_to_*.py` 复制对应示例，再按实际账号、视频和发布时间调整参数。`publish_date=0` 表示立即发布，传入 `datetime` 表示定时发布。
+
+## 封面与发布保护
+
+抖音和小红书使用 `thumbnail_path` 指定封面；视频号使用 `cover_path`：
 
 ```python
-from uploader.douyin_uploader.main import douyin_setup, DouYinVideo
-from datetime import datetime
-
-# 配置
-video = DouYinVideo(
-    title="视频标题",
-    file_path="/path/to/video.mp4",
-    tags=["标签1", "标签2"],
-    publish_date=datetime(2026, 2, 5, 19, 0),  # 定时发布
-    account_file="cookies/douyin_uploader/account.json",
-    description="视频描述内容",
+app = TencentVideo(
+    title=title,
+    file_path=video_file,
+    tags=tags,
+    publish_date=0,
+    account_file=account_file,
+    cover_path="/absolute/path/to/cover.png",
+    require_cover=True,
 )
-
-# 上传
-import asyncio
-asyncio.run(video.main())
 ```
 
-## 📁 项目结构
+- `require_cover=False`：封面失败时使用平台默认封面继续发布。
+- `require_cover=True`：封面不存在或上传失败时中止，不执行发表。
 
-```
-PostFlow/
-├── uploader/           # 各平台上传器
-│   ├── douyin_uploader/
-│   ├── tencent_uploader/
-│   ├── bilibili_uploader/
-│   └── ...
-├── examples/           # 示例脚本
-├── cookies/            # Cookie 存储
-└── conf.py            # 配置文件
+## 发布前检查与调试
+
+三个主要上传器支持按需保存提交前截图：
+
+```bash
+POSTFLOW_DEBUG_SHOTS=1 POSTFLOW_SHOT_TAG=test python examples/upload_video_to_douyin.py
 ```
 
-## 🔧 已修复 / 增强
+截图保存在 `.scratch/publish-shots/`。小红书还支持只检查、不发布：
 
-- **抖音**：JS click 绕过 canvas / 多 selector fallback / 本地 Chrome
-- **小红书**：★ Web Component 发布按钮 selector / 定时逻辑重写
-- **视频号**：`wait_for_selector` 替代固定 sleep / `.first` 防 strict mode
-- **视频 description 参数**：支持填写完整描述
-- **标题定位修复**：使用 placeholder 精确定位
-- **定时发布修复**：使用 `fill()` 替换整个值，确保日期时间正确
+```bash
+POSTFLOW_INSPECT=1 POSTFLOW_DEBUG_SHOTS=1 \
+  python examples/upload_video_to_xiaohongshu.py
+```
 
-详见 [`docs/PUBLISH_GUIDE.md`](docs/PUBLISH_GUIDE.md) 「已知坑 + 解法」一节。
+调试截图和页面 HTML 可能包含账号页面信息，仅用于本地排查，不要上传或分享。
 
-## 🤝 贡献
+## 项目结构
 
-欢迎提交 Issue 和 Pull Request！
+```text
+postflow/
+├── uploader/                 # 各平台上传器
+├── examples/                 # 登录与上传示例
+├── docs/                     # 安装和发布文档
+├── sau_backend.py            # Flask 管理后端
+├── sau_frontend/             # Vue 管理前端
+├── cli_main.py               # 命令行入口
+├── conf.example.py           # 配置模板
+├── requirements-minimal.txt  # CLI 推荐依赖
+└── requirements.txt          # 完整依赖
+```
 
-## 📜 许可证
+## 安全说明
 
-本项目采用 [MIT License](LICENSE) 开源许可证。
+- `cookies/`、`account.json`、`token.pickle` 和 `conf.py` 可能包含登录态或本机信息，禁止提交。
+- 不要在多个自动化任务中同时复用同一账号登录态。
+- 平台规则、定时范围和内容声明要求可能变化，正式批量发布前请人工验证。
+- 使用本项目产生的账号、内容及平台风险由使用者自行承担。
 
-基于 [dreammis/social-auto-upload](https://github.com/dreammis/social-auto-upload) 开发。
+## 更多文档
 
----
+- [抖音 / 小红书发布手册](docs/PUBLISH_GUIDE.md)
+- [Windows 安装指南](docs/INSTALL_WINDOWS.md)
+- [后端说明](sau_backend/README.md)
+- [前端说明](sau_frontend/README.md)
 
-Made with ❤️ by [jefftko](https://github.com/jefftko)
+## 参与开发
+
+欢迎通过 Issue 或 Pull Request 反馈问题。提交问题时请提供平台、Python 版本、复现步骤和脱敏后的关键日志；不要附带 Cookie、Token、二维码或账号信息。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。

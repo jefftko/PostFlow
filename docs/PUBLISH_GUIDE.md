@@ -29,8 +29,8 @@
 
 ```bash
 # 1. clone
-git clone https://github.com/jefftko/PostFlow.git
-cd PostFlow
+git clone https://github.com/OWNER/REPOSITORY.git postflow
+cd postflow
 
 # 2. Python 3.10/3.11/3.12（推荐 3.11），创建虚拟环境
 python3.11 -m venv venv

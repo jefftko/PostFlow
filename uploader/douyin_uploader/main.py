@@ -10,6 +10,25 @@ from utils.base_social_media import set_init_script
 from utils.log import douyin_logger
 
 
+def _env_enabled(name):
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+async def _pubshot(page, tag):
+    """按需保存发布前截图；截图失败不影响发布。"""
+    if not (_env_enabled("POSTFLOW_DEBUG_SHOTS") or os.environ.get("LW_SHOT_TAG")):
+        return
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        d = os.path.join(root, ".scratch", "publish-shots")
+        os.makedirs(d, exist_ok=True)
+        pre = os.environ.get("POSTFLOW_SHOT_TAG") or os.environ.get("LW_SHOT_TAG", "")
+        name = f"{pre}_{tag}" if pre else tag
+        await page.screenshot(path=os.path.join(d, f"{name}.png"), full_page=True)
+    except Exception:
+        pass
+
+
 async def cookie_auth(account_file):
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=LOCAL_CHROME_HEADLESS, executable_path=LOCAL_CHROME_PATH)
@@ -317,6 +336,9 @@ class DouYinVideo(object):
             if 'semi-switch-checked' not in await page.eval_on_selector(third_part_element, 'div => div.className'):
                 await page.locator(third_part_element).locator('input.semi-switch-native-control').click()
 
+        # 自动尝试设置「内容由 AI 生成」自主声明；失败不阻断发布。
+        await self.set_aigc_declaration(page)
+
         if self.publish_date != 0:
             # 2026-02-10/2026-02-18: 关闭可能存在的弹窗（如双封面/竖封面弹窗）
             try:
@@ -363,9 +385,14 @@ class DouYinVideo(object):
                         publish_success = True
                         break
 
-                publish_button = page.get_by_role('button', name="发布", exact=True)
+                # 定时感知:定时模式下按钮文案是「定时发布」,写死"发布"exact 会点不着
+                _dybtn = "定时发布" if self.publish_date != 0 else "发布"
+                publish_button = page.get_by_role('button', name=_dybtn, exact=True)
+                if await publish_button.count() == 0:
+                    publish_button = page.locator('button:has-text("发布")').last
                 btn_count = await publish_button.count()
                 if btn_count and not publish_clicked:
+                    await _pubshot(page, "douyin_pre_submit")  # 点发布前整页:核对封面/自主声明/定时/按钮文案
                     # 只点击一次发布按钮
                     await publish_button.click()
                     publish_clicked = True
@@ -394,6 +421,92 @@ class DouYinVideo(object):
         # 关闭浏览器上下文和浏览器实例
         await context.close()
         await browser.close()
+
+    async def set_aigc_declaration(self, page):
+        """通过「自主声明」选择「内容由 AI 生成」，兼容旧版开关；失败不阻断发布。"""
+        try:
+            # 关引导气泡 + 滚到底把"自主声明"区加载出来
+            try:
+                tip = page.locator('button:has-text("我知道了")')
+                if await tip.count() > 0 and await tip.first.is_visible():
+                    await tip.first.click(timeout=1500)
+            except Exception:
+                pass
+            for _ in range(4):
+                try:
+                    await page.mouse.wheel(0, 2500)
+                    await page.wait_for_timeout(500)
+                except Exception:
+                    break
+
+            # 已声明则跳过("自主声明"行附近已显示"内容由AI生成")
+            try:
+                zizhu = page.locator('text=自主声明').first
+                if await zizhu.count() > 0:
+                    row = zizhu.locator("xpath=ancestor::div[1]")
+                    if await row.locator('text=内容由AI生成').count() > 0:
+                        douyin_logger.info("  [+] 抖音自主声明已是「内容由AI生成」")
+                        return
+            except Exception:
+                pass
+
+            # ① 点开"自主声明"入口:抖音行尾是"请选择自主声明"占位(带 > ),点它开面板(实测 DOM)
+            opened = False
+            try:
+                entry = page.locator('text=请选择自主声明').first
+                if await entry.count() == 0:
+                    entry = page.locator('text=自主声明').first
+                if await entry.count() > 0 and await entry.is_visible():
+                    await entry.scroll_into_view_if_needed(timeout=2000)
+                    await entry.click(timeout=2500)
+                    await page.wait_for_timeout(1000)
+                    opened = True
+            except Exception:
+                pass
+
+            # ② 弹窗「请选择声明类型(单选)」:点整行选中单选钮「内容由AI生成」→ 点确定(选中后才可点)
+            if opened:
+                try:
+                    row = page.locator('label:has-text("内容由AI生成")').first
+                    if await row.count() == 0:
+                        row = page.get_by_text("内容由AI生成", exact=True).first
+                    await row.click(timeout=2500)
+                    await page.wait_for_timeout(400)
+                    ok = page.get_by_role("button", name="确定").last
+                    if await ok.count() == 0:
+                        ok = page.locator('button:has-text("确定")').last
+                    if await ok.count() > 0 and await ok.is_visible():
+                        await ok.click(timeout=2500)
+                    await page.wait_for_timeout(500)
+                    douyin_logger.success("  [+] 已选抖音自主声明:内容由AI生成")
+                    return
+                except Exception as e:
+                    douyin_logger.warning(f"  [!] 自主声明面板选择失败(不阻断): {e}")
+
+            # ③ 兜底:老版本可能是 semi-switch 开关
+            for lb in ["内容由AI生成", "作品由AI生成", "AI生成"]:
+                try:
+                    node = page.locator(f"text={lb}").first
+                    if await node.count() == 0 or not await node.is_visible():
+                        continue
+                    sw = node.locator("xpath=ancestor-or-self::*[.//div[contains(@class,'semi-switch')]][1]").locator("div.semi-switch").first
+                    if await sw.count() == 0:
+                        continue
+                    if "semi-switch-checked" in ((await sw.get_attribute("class")) or ""):
+                        return
+                    await sw.click(timeout=2000)
+                    douyin_logger.success(f"  [+] 已开抖音「{lb}」AIGC 开关(兜底)")
+                    return
+                except Exception:
+                    continue
+
+            douyin_logger.warning("  [!] 未设成抖音自主声明,发前请手动选「自主声明→内容由AI生成」;诊断 /tmp/douyin_aigc_debug.png")
+            try:
+                await page.screenshot(path='/tmp/douyin_aigc_debug.png')
+            except Exception:
+                pass
+        except Exception as e:
+            douyin_logger.warning(f"  [!] 自主声明处理异常(不阻断发布): {e}")
 
     async def handle_auto_video_cover(self, page):
         """
@@ -585,5 +698,4 @@ class DouYinVideo(object):
     async def main(self):
         async with async_playwright() as playwright:
             await self.upload(playwright)
-
 

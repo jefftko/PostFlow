@@ -20,9 +20,18 @@ if __name__ == '__main__':
     category = TencentZoneTypes.LIFESTYLE.value  # 标记原创需要否则不需要传
     for index, file in enumerate(files):
         title, tags = get_title_and_hashtags(str(file))
+        thumbnail_path = file.with_suffix('.png')
         # 打印视频文件名、标题和 hashtag
         print(f"视频文件名：{file}")
         print(f"标题：{title}")
         print(f"Hashtag：{tags}")
-        app = TencentVideo(title, file, tags, publish_datetimes[index], account_file, category)
+        app = TencentVideo(
+            title,
+            file,
+            tags,
+            publish_datetimes[index],
+            account_file,
+            category,
+            cover_path=str(thumbnail_path) if thumbnail_path.exists() else None,
+        )
         asyncio.run(app.main(), debug=False)

@@ -187,9 +187,13 @@ db/database.db
 cookiesFile
 uploadFile
 videoFile
+.scratch/
+.backups/
+**/.backups/
+.learnings/
 
 # ============================================================
-# 用户私有数据（不入仓 · 防止泄露 brand / cookie / state）
+# 用户私有数据（不入仓，防止泄露账号、内容或运行状态）
 # ============================================================
 
 # Cookie / 账号文件（任何目录的 cookie 类）
@@ -209,6 +213,9 @@ token.pickle.bak*
 # 私有调用脚本（用户的 EP / 品牌特定上传脚本不入仓）
 # 仓库通用示例在 examples/，请勿在仓库根目录提交私有 upload 脚本
 upload_*.py
+publish_*.py
+repost_*.py
+fetch_qr_*.py
 relogin_*.py
 login_*.py
 refresh_*_cookie_*.sh
@@ -227,8 +234,6 @@ refresh_*_cookie_*.sh
 # Redis dump / 本地 state
 dump.rdb
 *.rdb
-nanhara_*
-buguashuo_*
 
 # 私有 accounts 备份（防止暴露多账号矩阵）
 **/accounts_*_backup.ini
@@ -238,5 +243,3 @@ buguashuo_*
 .idea/
 .vscode/
 .DS_Store
-
-
